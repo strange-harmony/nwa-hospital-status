@@ -22,7 +22,8 @@ export const SERVICES = [
   { id: 'trauma', label: 'Trauma', re: /\btrauma\b/ },
   { id: 'ob', label: 'OB', re: /\b(ob|l&d|labor)\b/ },
   { id: 'peds', label: 'Peds', re: /\b(peds|pediatric)\b/ },
-  { id: 'ct', label: 'CT', re: /\bct\b/ },
+  // "radiology divert" means they can't image, so it shows as CT.
+  { id: 'ct', label: 'CT', re: /\b(ct|radiology)\b/ },
 ];
 
 export const TIME_ZONE = 'America/Chicago';
@@ -35,6 +36,10 @@ function findHospitals(t) {
   // "Mercy Rogers, Bella Vista, and Springdale are open": a bare "Springdale" in a Mercy-only line is Mercy's.
   if (/\bmercy\b/.test(t) && !/\bfreeman\b/.test(t) && /\bspringdale\b/.test(t) && !found.some(h => h.id === 'mercy-springdale')) {
     found.push(HOSPITALS.find(h => h.id === 'mercy-springdale'));
+  }
+  // "All three Mercy locations are open": the three Mercy hospitals in NWA, not Berryville.
+  if (/\ball\b.*\bmercy\b/.test(t)) {
+    for (const id of ['mercy-rogers', 'mercy-bella-vista', 'mercy-springdale']) if (!found.some(h => h.id === id)) found.push(HOSPITALS.find(h => h.id === id));
   }
   return found;
 }
@@ -66,7 +71,7 @@ export function parseMessage(text, sentAtMs) {
 }
 
 function parseLine(text, sentAtMs) {
-  const t = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
+  const t = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/(\w)-(\w)/g, '$1 $2').replace(/\s+/g, ' ').trim();
   const hospitals = findHospitals(t);
   // "WRMC is open", "Freeman Bentonville and Centerton open": clears every divert for the named hospitals.
   if (!/\b(diver(t|sion|ted)|delay)\b/.test(t)) {

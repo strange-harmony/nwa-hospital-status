@@ -85,3 +85,29 @@ test('last report counts repeats and open messages', () => {
   assert.equal(lr['freeman-fayetteville'].sentAt, at + 120000);
   assert.equal(lr['acnw'], undefined);
 });
+
+// Real messages from Nov 29 to Dec 1, 2026.
+test('Regional: on, remains, continues, off, open, back on', () => {
+  const msgs = [
+    ['WRMC on ER Divert as of 1646', '2026-11-30T16:49-06:00'],
+    ['WRMC remains on ER Divert', '2026-11-30T18:46-06:00'],
+    ['WRMC continues ER divert', '2026-11-30T22:45-06:00'],
+    ['WRMC off ER Divert as of 2330', '2026-11-30T23:30-06:00'],
+    ['WRMC is open', '2026-12-01T14:22-06:00'],
+    ['House Supervisor WRMC is on ER Divert', '2026-12-01T18:23-06:00'],
+  ].map(([text, at], i) => ({ id: String(i), sentAt: Date.parse(at), parsed: parseMessage(text, Date.parse(at)) }));
+  const before = msgs.slice(0, 5);
+  assert.equal(buildState(before, Date.parse('2026-12-01T18:00-06:00')).wrmc.ed.active, false);
+  const st = buildState(msgs, Date.parse('2026-12-01T19:00-06:00')).wrmc.ed;
+  assert.equal(st.active, true);
+  assert.equal(central(st.since), '18:23');
+});
+
+test('hyphenated names, all Mercy, and radiology divert', () => {
+  const at = Date.parse('2026-12-01T15:06-06:00');
+  assert.deepEqual(parseMessage('Freeman-Springdale is open', at).events.map(e => e.hospitalId), ['freeman-springdale']);
+  assert.deepEqual(parseMessage('All three Mercy locations are open', at).events.map(e => e.hospitalId).sort(), ['mercy-bella-vista', 'mercy-rogers', 'mercy-springdale']);
+  const r = parseMessage('Freeman Fayetteville is on radiology divert', at).events[0];
+  assert.deepEqual([r.hospitalId, r.service, r.kind], ['freeman-fayetteville', 'ct', 'on']);
+  assert.equal(parseMessage('Freeman Fayetteville is off radiology divert', at).events[0].service, 'ct');
+});
