@@ -93,7 +93,9 @@ function parseLine(text, sentAtMs) {
   else if (/\b(on|going|is|placed|starting)\b/.test(t)) kind = 'on';
   else return { ok: false, reason: 'Could not tell on or off' };
 
-  let services = SERVICES.filter(s => s.re.test(t)).map(s => s.id);
+  // "on CT (stroke, trauma) divert": the parentheses say who the CT divert affects, not extra diverts.
+  const svcText = t.replace(/\([^)]*\)/g, ' ');
+  let services = SERVICES.filter(s => s.re.test(svcText)).map(s => s.id);
   if (services.includes('delay')) services = services.filter(s => s !== 'ed');
   if (!services.length) services = ['ed'];
 
