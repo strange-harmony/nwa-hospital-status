@@ -83,9 +83,13 @@ function parseLine(text, sentAtMs) {
   if (!hospitals.length) return { ok: false, reason: 'No known hospital name' };
   if (hospitals.length > 1) return { ok: false, reason: 'More than one hospital named' };
 
+  // "is open, yet still CT divert" is a reconfirm, so "open" only means off when nothing says still/remains.
+  const still = /\b(continues|continuing|remains|remaining|still)\b/.test(t);
+  const open = /\bopen\b/.test(t);
   let kind;
-  if (/\b(off|ended|lifted|no longer|open)\b/.test(t)) kind = 'off';
-  else if (/\b(continues|continuing|remains|remaining|still)\b/.test(t)) kind = 'confirm';
+  if (/\b(off|ended|lifted|no longer)\b/.test(t)) kind = 'off';
+  else if (still) kind = 'confirm';
+  else if (open) kind = 'off';
   else if (/\b(on|going|is|placed|starting)\b/.test(t)) kind = 'on';
   else return { ok: false, reason: 'Could not tell on or off' };
 
@@ -104,7 +108,12 @@ function parseLine(text, sentAtMs) {
     effectiveAt = Math.floor(sentAtMs / 60000) * 60000 + delta * 60000;
   }
 
-  return { ok: true, events: services.map(service => ({ hospitalId: hospitals[0].id, service, kind, effectiveAt })) };
+  const events = services.map(service => ({ hospitalId: hospitals[0].id, service, kind, effectiveAt }));
+  // "is open and no longer stroke divert": the hospital is fully open, so clear anything else still showing.
+  if (kind === 'off' && open && !still) events.push({ hospitalId: hospitals[0].id, service: '*', kind: 'off', effectiveAt });
+  // "on stroke divert only": every other divert at that hospital has ended.
+  if (kind !== 'off' && /\bonly\b/.test(t)) events.unshift({ hospitalId: hospitals[0].id, service: '*', kind: 'off', except: services, effectiveAt });
+  return { ok: true, events };
 }
 
 // Replays parsed messages (oldest first) into per-hospital, per-service state.
@@ -114,7 +123,7 @@ export function buildState(messages, nowMs) {
     if (m.sentAt > nowMs || !m.parsed.ok) continue;
     for (const e of m.parsed.events) {
       if (e.service === '*') {
-        for (const v of Object.values(st[e.hospitalId])) if (v.active) Object.assign(v, { active: false, since: e.effectiveAt, last: m.id });
+        for (const [svc, v] of Object.entries(st[e.hospitalId])) if (v.active && !(e.except || []).includes(svc)) Object.assign(v, { active: false, since: e.effectiveAt, last: m.id });
         continue;
       }
       // ED divert supersedes ED delay, and coming off ED divert clears a delay nobody closed out.
