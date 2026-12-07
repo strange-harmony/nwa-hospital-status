@@ -111,3 +111,40 @@ test('hyphenated names, all Mercy, and radiology divert', () => {
   assert.deepEqual([r.hospitalId, r.service, r.kind], ['freeman-fayetteville', 'ct', 'on']);
   assert.equal(parseMessage('Freeman Fayetteville is off radiology divert', at).events[0].service, 'ct');
 });
+
+// Real messages from Dec 2 to Dec 7, 2026.
+test('Centerton: radiology, then "stroke divert only", then "open and no longer stroke divert"', () => {
+  const msgs = [
+    ['Freeman health centerton is on radiology divert', '2026-12-02T18:36-06:00'],
+    ['Freeman centerton on stroke divert only.', '2026-12-02T19:08-06:00'],
+    ['Freeman centerton is open and no longer stroke divert.', '2026-12-07T15:33-06:00'],
+  ].map(([text, at], i) => ({ id: String(i), sentAt: Date.parse(at), parsed: parseMessage(text, Date.parse(at)) }));
+  const mid = buildState(msgs.slice(0, 2), Date.parse('2026-12-03T12:00-06:00'))['freeman-centerton'];
+  assert.equal(mid.ct.active, false);
+  assert.equal(mid.stroke.active, true);
+  const end = buildState(msgs, Date.parse('2026-12-07T16:00-06:00'))['freeman-centerton'];
+  assert.deepEqual(Object.values(end).filter(v => v.active), []);
+});
+
+test('"only" keeps a divert already in progress', () => {
+  const msgs = [
+    ['Freeman Centerton is on stroke divert', '2026-12-02T10:00-06:00'],
+    ['Freeman Centerton is on radiology divert', '2026-12-02T11:00-06:00'],
+    ['Freeman Centerton on stroke divert only', '2026-12-02T12:00-06:00'],
+  ].map(([text, at], i) => ({ id: String(i), sentAt: Date.parse(at), parsed: parseMessage(text, Date.parse(at)) }));
+  const st = buildState(msgs, Date.parse('2026-12-02T13:00-06:00'))['freeman-centerton'];
+  assert.equal(st.ct.active, false);
+  assert.equal(st.stroke.active, true);
+  assert.equal(central(st.stroke.since), '10:00');
+});
+
+test('"open, yet still CT divert" stays on CT divert', () => {
+  const at = Date.parse('2026-12-07T08:48-06:00');
+  const e = parseMessage('Freeman Siloam Springs is open, yet still CT Divert.', at).events;
+  assert.deepEqual(e.map(x => [x.hospitalId, x.service, x.kind]), [['freeman-siloam', 'ct', 'confirm']]);
+  const msgs = [
+    ['Freeman Siloam Springs is on CT divert @1254pm', '2026-12-04T12:54-06:00'],
+    ['Freeman Siloam Springs is open, yet still CT Divert.', '2026-12-07T08:48-06:00'],
+  ].map(([text, at], i) => ({ id: String(i), sentAt: Date.parse(at), parsed: parseMessage(text, Date.parse(at)) }));
+  assert.equal(buildState(msgs, at + 60000)['freeman-siloam'].ct.active, true);
+});
