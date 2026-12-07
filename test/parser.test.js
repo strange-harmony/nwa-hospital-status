@@ -148,3 +148,10 @@ test('"open, yet still CT divert" stays on CT divert', () => {
   ].map(([text, at], i) => ({ id: String(i), sentAt: Date.parse(at), parsed: parseMessage(text, Date.parse(at)) }));
   assert.equal(buildState(msgs, at + 60000)['freeman-siloam'].ct.active, true);
 });
+
+test('"CT (stroke, trauma) divert" is a CT divert only', () => {
+  const at = Date.parse('2026-12-02T08:33-06:00');
+  for (const text of ['Siloam Springs Medical Center on CT (stroke, trauma) divert.', 'Freeman Siloam Springs continues CT (stroke/trauma) divert at 1320.']) {
+    assert.deepEqual(parseMessage(text, at).events.map(e => [e.hospitalId, e.service]), [['freeman-siloam', 'ct']]);
+  }
+});
